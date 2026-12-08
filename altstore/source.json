@@ -28,6 +28,15 @@
       },
       "versions": [
         {
+          "version": "1.0.2",
+          "buildVersion": "3",
+          "date": "2026-12-07",
+          "localizedDescription": "- New per-device option to fit vertical videos on TVs that stretch them (e.g. Samsung Tizen). Devices with it on get a 16:9 H.264 copy of portrait and square videos, with black bars at the sides. The copy is made once on the phone and cached.",
+          "downloadURL": "https://github.com/shotnine/pocketfin/releases/download/v1.0.2/Pocketfin-1.0.2.ipa",
+          "size": 3477244,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.0.1",
           "buildVersion": "2",
           "date": "2026-12-07",
@@ -49,6 +58,16 @@
     }
   ],
   "news": [
+    {
+      "title": "Pocketfin 1.0.2",
+      "identifier": "release-1.0.2",
+      "caption": "New per-device option to fit vertical videos on TVs that stretch them (e.g. Samsung Tizen). Devices with it on get a 16:",
+      "date": "2026-12-07",
+      "tintColor": "#2FB6C9",
+      "appID": "com.shotnine.pocketfin",
+      "notify": true,
+      "url": "https://github.com/shotnine/pocketfin/releases/tag/v1.0.2"
+    },
     {
       "title": "Pocketfin 1.0.1",
       "identifier": "release-1.0.1",
