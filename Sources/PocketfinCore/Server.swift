@@ -45,7 +45,8 @@ public final class PocketServer: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
         configStore = ConfigStore(url: dataDir.appendingPathComponent("config.json"))
         userData = UserDataStore(url: dataDir.appendingPathComponent("userdata.json"))
-        probeCache = ProbeCache(url: cacheDir.appendingPathComponent("probe-cache.json"))
+        // Bump the name when probes learn something new, so files are re-read.
+        probeCache = ProbeCache(url: cacheDir.appendingPathComponent("probe-cache-v2.json"))
         sessions.onChange = { [weak self] in self?.emit(.sessionsChanged) }
         registerRoutes()
     }

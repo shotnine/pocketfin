@@ -90,6 +90,9 @@ struct IOSMediaPlatform: MediaPlatform {
                 if kind == .video {
                     let size = try await track.load(.naturalSize)
                     s.width = Int(abs(size.width)); s.height = Int(abs(size.height))
+                    let t = try await track.load(.preferredTransform)
+                    let deg = Int((atan2(Double(t.b), Double(t.a)) * 180 / .pi).rounded())
+                    if deg != 0 { s.rotation = deg }
                 }
                 s.language = try? await track.load(.languageCode)
                 r.streams.append(s)

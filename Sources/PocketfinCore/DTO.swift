@@ -94,7 +94,13 @@ extension PocketServer {
         for (type, ref) in it.images where type != "Backdrop" { tags[type] = ref.tag }
         d["ImageTags"] = tags
         if let b = it.images["Backdrop"] { d["BackdropImageTags"] = [b.tag] }
-        if it.images["Primary"] != nil { d["PrimaryImageAspectRatio"] = aspectRatio(it.kind) }
+        if it.images["Primary"] != nil {
+            var ratio = aspectRatio(it.kind)
+            if it.kind == .video, let (w, h) = it.streams.first(where: { $0.kind == .video })?.displaySize, w > 0, h > 0 {
+                ratio = Double(w) / Double(h)
+            }
+            d["PrimaryImageAspectRatio"] = ratio
+        }
 
         if it.isFolder {
             d["ChildCount"] = it.childIds.count
@@ -148,7 +154,7 @@ extension PocketServer {
             if it.kind != .audio {
                 d["VideoType"] = "VideoFile"
                 d["HasSubtitles"] = !it.externalSubs.isEmpty || it.streams.contains { $0.kind == .subtitle }
-                if let v = it.streams.first(where: { $0.kind == .video }), let w = v.width, let h = v.height {
+                if let v = it.streams.first(where: { $0.kind == .video }), let (w, h) = v.displaySize {
                     d["Width"] = w; d["Height"] = h
                     d["IsHD"] = h >= 720
                 }
@@ -181,11 +187,15 @@ extension PocketServer {
             m["IsForced"] = s.isForced
             switch s.kind {
             case .video:
-                m["Width"] = s.width; m["Height"] = s.height
-                if let w = s.width, let h = s.height, h > 0 { m["AspectRatio"] = aspect(w, h) }
+                // Reported as displayed (rotation already applied), without a Rotation field,
+                // so clients that ignore rotation don't stretch portrait phone videos.
+                if let (w, h) = s.displaySize, w > 0, h > 0 {
+                    m["Width"] = w; m["Height"] = h
+                    m["AspectRatio"] = aspect(w, h)
+                }
                 m["VideoRange"] = "SDR"; m["VideoRangeType"] = "SDR"
                 m["IsAVC"] = s.codec == "h264"
-                m["DisplayTitle"] = [s.height.map(resolutionLabel), s.codec.uppercased(), "SDR"].compactMap { $0 }.joined(separator: " ")
+                m["DisplayTitle"] = [s.displaySize.map { resolutionLabel(min($0.width, $0.height)) }, s.codec.uppercased(), "SDR"].compactMap { $0 }.joined(separator: " ")
                 m["PixelFormat"] = "yuv420p"
                 m["Level"] = 0
                 m["RefFrames"] = 1
@@ -246,6 +256,8 @@ extension PocketServer {
         let r = Double(w) / Double(h)
         if abs(r - 16.0 / 9.0) < 0.02 { return "16:9" }
         if abs(r - 4.0 / 3.0) < 0.02 { return "4:3" }
+        if abs(r - 9.0 / 16.0) < 0.02 { return "9:16" }
+        if abs(r - 3.0 / 4.0) < 0.02 { return "3:4" }
         let g = gcd(w, h)
         return "\(w / g):\(h / g)"
     }

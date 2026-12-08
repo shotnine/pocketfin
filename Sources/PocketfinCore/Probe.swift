@@ -29,6 +29,15 @@ public struct StreamInfo: Codable, Sendable {
     public var height: Int?
     public var channels: Int?
     public var sampleRate: Int?
+    /// Display rotation in degrees (phone videos are stored landscape with a 90° matrix).
+    public var rotation: Int?
+
+    /// Width and height as the video is shown, after rotation.
+    public var displaySize: (width: Int, height: Int)? {
+        guard let w = width, let h = height else { return nil }
+        if let r = rotation, abs(r) % 180 == 90 { return (h, w) }
+        return (w, h)
+    }
 
     public init(kind: Kind, codec: String) { self.kind = kind; self.codec = codec }
 }
@@ -176,7 +185,19 @@ enum MP4Probe {
         }
         st.language = language
         // tkhd flags bit 0 = enabled; treat the first enabled track of a kind as default later.
-        if let (ts, _) = child(d, s, e, "tkhd") { st.isDefault = d.be(ts + 1, 3) & 1 == 1 }
+        if let (ts, _) = child(d, s, e, "tkhd") {
+            st.isDefault = d.be(ts + 1, 3) & 1 == 1
+            if st.kind == .video {
+                // Matrix {a b u, c d v, x y w} in 16.16 fixed point; a = cos, b = sin of the rotation.
+                let m = ts + (d.be(ts, 1) == 1 ? 52 : 40)
+                let a = Int32(bitPattern: UInt32(d.be(m, 4)))
+                let b = Int32(bitPattern: UInt32(d.be(m + 4, 4)))
+                if a != 0 || b != 0 {
+                    let deg = Int((atan2(Double(b), Double(a)) * 180 / .pi).rounded())
+                    if deg != 0 { st.rotation = deg }
+                }
+            }
+        }
         return st
     }
 
