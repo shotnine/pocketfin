@@ -26,8 +26,29 @@
           "NSLocalNetworkUsageDescription": "Pocketfin serves your media to Jellyfin apps on your local network."
         }
       },
-      "versions": []
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "date": "2026-12-07",
+          "localizedDescription": "**First release**\n\n- Runs a Jellyfin-compatible server on your iPhone. Add it in a Jellyfin app with the address shown in Pocketfin (port 8096).\n- Copy media with the Files app → On My iPhone → Pocketfin, into the Movies, Shows, Music or Videos folders.\n- Direct play only (no transcoding). External subtitles, resume points, watched status, favourites, Next Up.\n- Turn on \"Keep running in background\" to keep serving with the screen off (uses more battery).\n- Default sign-in is `admin` with no password. Set a password in the app.\n\nNot yet tested with every Jellyfin client. If an app can't connect or play, open an issue with the client name and what the Activity list in Pocketfin shows.",
+          "downloadURL": "https://github.com/shotnine/pocketfin/releases/download/v1.0.0/Pocketfin-1.0.0.ipa",
+          "size": 3384700,
+          "minOSVersion": "17.0"
+        }
+      ]
     }
   ],
-  "news": []
+  "news": [
+    {
+      "title": "Pocketfin 1.0.0",
+      "identifier": "release-1.0.0",
+      "caption": "First release**",
+      "date": "2026-12-07",
+      "tintColor": "#2FB6C9",
+      "appID": "com.shotnine.pocketfin",
+      "notify": true,
+      "url": "https://github.com/shotnine/pocketfin/releases/tag/v1.0.0"
+    }
+  ]
 }
