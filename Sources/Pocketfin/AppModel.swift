@@ -16,6 +16,8 @@ final class AppModel: ObservableObject {
     @Published var scanning = false
     @Published var lastScan: Date?
     @Published var sessions: [SessionInfoSnapshot] = []
+    @Published var devices: [(id: String, name: String, client: String)] = []
+    @Published var tvPending = 0
     @Published var log: [(Date, String)] = []
     @Published var config: ServerConfig
 
@@ -38,6 +40,7 @@ final class AppModel: ObservableObject {
         Self.createStarterFolders()
         server = PocketServer(mediaDir: Self.documents, dataDir: support, cacheDir: caches, platform: IOSMediaPlatform())
         config = server.config
+        devices = server.signedInDevices
         server.setEventHandler { [weak self] e in
             Task { @MainActor in self?.handle(e) }
         }
@@ -91,18 +94,28 @@ final class AppModel: ObservableObject {
     func signOutAll() {
         server.revokeAllTokens()
         config = server.config
+        devices = []
         append("Signed out all devices")
     }
 
     private func tick() {
         addresses = server.addresses
         sessions = server.activeSessions
+        devices = server.signedInDevices
         if running { server.rescanIfChanged() }
+    }
+
+    func setTVVersion(_ device: String, _ on: Bool) {
+        server.setTVVersion(device: device, enabled: on)
+        config = server.config
     }
 
     func didBecomeActive() {
         tick()
-        if running { server.rescanIfChanged() } else if autoStart, lastError == nil { start() }
+        if running {
+            server.rescanIfChanged()
+            server.prepareTVVersions() // retries ones that failed while in the background
+        } else if autoStart, lastError == nil { start() }
     }
 
     private func handle(_ e: ServerEvent) {
@@ -128,6 +141,9 @@ final class AppModel: ObservableObject {
             libraries = server.library.counts
         case .sessionsChanged:
             sessions = server.activeSessions
+            devices = server.signedInDevices
+        case .tvVersionsChanged:
+            tvPending = server.tvVersionsPending
         case .log(let s):
             append(s)
         }

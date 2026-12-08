@@ -623,12 +623,15 @@ extension PocketServer {
     private func registerMedia(_ r: inout Router) {
         let playbackInfo: Router.Handler = { c in
             guard let it = c.snap.item(c.p("id")), it.kind.isPlayable else { return Resp.notFound }
-            return Resp.json(["MediaSources": [c.server.mediaSource(it)], "PlaySessionId": IDs.random()] as JSONObject)
+            if c.server.requestWantsTVVersion, c.server.needsTVVersion(it), c.server.readyTVVersion(it) == nil {
+                c.server.prepareTVVersions([it])
+            }
+            return Resp.json(["MediaSources": [c.server.requestMediaSource(it)], "PlaySessionId": IDs.random()] as JSONObject)
         }
         r.add("GET,POST", "/Items/{id}/PlaybackInfo", playbackInfo)
 
         let stream: Router.Handler = { c in
-            guard let it = c.snap.item(c.p("id")), it.kind.isPlayable, let url = it.url else { return Resp.notFound }
+            guard let it = c.snap.item(c.p("id")), it.kind.isPlayable, let url = c.server.playbackFile(it) else { return Resp.notFound }
             if let ext = c.params["ext"]?.lowercased(), ["m3u8", "ts"].contains(ext) {
                 return Resp.bad("Transcoding is not supported by this server.")
             }

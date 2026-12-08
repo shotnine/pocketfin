@@ -182,6 +182,12 @@ public protocol MediaPlatform: Sendable {
     func makeThumbnail(video: URL, to: URL) -> Bool
     func extractArtwork(audio: URL, to: URL) -> Bool
     func resizeImage(_ url: URL, maxWidth: Int?, maxHeight: Int?, quality: Int?) -> Data?
+    /// Writes a 16:9 MP4 with the (rotated) video centred between black bars. Blocking.
+    func makeTVVersion(video: URL, to: URL) -> Bool
+}
+
+public extension MediaPlatform {
+    func makeTVVersion(video: URL, to: URL) -> Bool { false }
 }
 
 public struct NoMediaPlatform: MediaPlatform {

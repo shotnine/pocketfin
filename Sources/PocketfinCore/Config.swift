@@ -13,6 +13,8 @@ public struct ServerConfig: Codable, Sendable, Equatable {
     public var enableDiscovery: Bool = true
     /// The Jellyfin version reported to clients (some refuse servers older than they support).
     public var reportedVersion: String = "12.4.0"
+    /// Devices that get 16:9 "TV versions" of portrait videos (their players stretch them).
+    public var tvVersionDevices: [String] = []
 
     public struct TokenInfo: Codable, Sendable, Equatable {
         public var deviceId: String
@@ -35,6 +37,7 @@ public struct ServerConfig: Codable, Sendable, Equatable {
         tokens = try c.decodeIfPresent([String: TokenInfo].self, forKey: .tokens) ?? [:]
         enableDiscovery = try c.decodeIfPresent(Bool.self, forKey: .enableDiscovery) ?? true
         reportedVersion = try c.decodeIfPresent(String.self, forKey: .reportedVersion) ?? d.reportedVersion
+        tvVersionDevices = try c.decodeIfPresent([String].self, forKey: .tvVersionDevices) ?? []
     }
 }
 

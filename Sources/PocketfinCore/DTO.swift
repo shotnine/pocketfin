@@ -162,7 +162,7 @@ extension PocketServer {
             d["LocalTrailerCount"] = 0
             d["IsPlaceHolder"] = false
             d["PlayAccess"] = "Full"
-            if want("MediaSources") { d["MediaSources"] = [mediaSource(it)] }
+            if want("MediaSources") { d["MediaSources"] = [requestMediaSource(it)] }
             if want("MediaStreams") { d["MediaStreams"] = mediaStreams(it) }
         }
         d["UserData"] = userItemData(it, snap)
@@ -280,6 +280,12 @@ extension PocketServer {
         case 8: return "7.1"
         default: return "\(c) ch"
         }
+    }
+
+    /// The media source this request's device will be served.
+    func requestMediaSource(_ it: Item) -> JSONObject {
+        if requestWantsTVVersion, needsTVVersion(it), let tv = readyTVVersion(it) { return tvMediaSource(it, file: tv) }
+        return mediaSource(it)
     }
 
     func mediaSource(_ it: Item) -> JSONObject {

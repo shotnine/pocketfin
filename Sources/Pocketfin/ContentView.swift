@@ -12,7 +12,7 @@ struct ContentView: View {
             List {
                 statusSection
                 librarySection
-                if !model.sessions.isEmpty { devicesSection }
+                if !model.devices.isEmpty { devicesSection }
                 accountSection
                 optionsSection
                 logSection
@@ -116,15 +116,30 @@ struct ContentView: View {
     // MARK: Devices
 
     private var devicesSection: some View {
-        Section("Connected devices") {
-            ForEach(model.sessions) { s in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(s.deviceName) · \(s.client)").font(.subheadline)
-                    if let now = s.nowPlayingName {
-                        Label(now, systemImage: s.isPaused ? "pause.fill" : "play.fill").font(.caption).foregroundStyle(.tint)
-                    } else {
-                        Text("Active \(s.lastActivity.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
+        Section {
+            ForEach(model.devices, id: \.id) { dev in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(dev.name) · \(dev.client)").font(.subheadline)
+                    if let s = model.sessions.first(where: { $0.id == dev.id }) {
+                        if let now = s.nowPlayingName {
+                            Label(now, systemImage: s.isPaused ? "pause.fill" : "play.fill").font(.caption).foregroundStyle(.tint)
+                        } else {
+                            Text("Active \(s.lastActivity.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
+                    Toggle(isOn: Binding(get: { model.config.tvVersionDevices.contains(dev.id) },
+                                         set: { model.setTVVersion(dev.id, $0) })) {
+                        Text("Fit vertical videos").font(.caption)
+                    }
+                }
+            }
+        } header: {
+            Text("Devices")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Turn on \"Fit vertical videos\" for TVs that stretch portrait videos (e.g. Samsung). Those devices get a 16:9 copy with black bars, made once on this iPhone. Keep the app open while copies are made.")
+                if model.tvPending > 0 {
+                    Label("Making \(model.tvPending) TV version\(model.tvPending == 1 ? "" : "s")…", systemImage: "hourglass")
                 }
             }
         }

@@ -14,6 +14,7 @@ public enum ServerEvent: Sendable {
     case scanStarted
     case scanned
     case sessionsChanged
+    case tvVersionsChanged
     case log(String)
 }
 
@@ -36,6 +37,8 @@ public final class PocketServer: @unchecked Sendable {
     private let displayPrefs = Locked<[String: JSONObject]>([:])
     private let eventHandler = Locked<(@Sendable (ServerEvent) -> Void)?>(nil)
     private let lastFingerprint = Locked<String>("")
+    let tvState = Locked(TVState())
+    let tvQueue = DispatchQueue(label: "pocketfin.tv", qos: .utility)
 
     public init(mediaDir: URL, dataDir: URL, cacheDir: URL, platform: MediaPlatform = NoMediaPlatform()) {
         self.mediaDir = mediaDir
@@ -61,6 +64,15 @@ public final class PocketServer: @unchecked Sendable {
     public var activeSessions: [SessionInfoSnapshot] { sessions.list() }
     public var isRunning: Bool { state.get().http != nil }
     public var isScanning: Bool { state.get().scanning }
+
+    /// Devices with a sign-in token (deviceId, name, client), newest first.
+    public var signedInDevices: [(id: String, name: String, client: String)] {
+        var seen = Set<String>()
+        return config.tokens.values.sorted { $0.created > $1.created }.compactMap { t in
+            guard !t.deviceId.isEmpty, seen.insert(t.deviceId).inserted else { return nil }
+            return (t.deviceId, t.deviceName, t.client)
+        }
+    }
 
     /// Signs out every client.
     public func revokeAllTokens() { updateConfig { $0.tokens = [:] } }
@@ -133,6 +145,7 @@ public final class PocketServer: @unchecked Sendable {
                 return false
             })
             emit(.scanned)
+            prepareTVVersions()
             completion?()
         }
     }
@@ -185,7 +198,8 @@ public final class PocketServer: @unchecked Sendable {
         let body = (try? await req.bodyData) ?? Data()
         let ctx = Ctx(req: req, params: params, auth: auth, body: body, server: self, snap: snapshot.get())
         do {
-            return cors(try await route.handler(ctx))
+            let device = deviceId(forToken: auth.token) ?? auth.deviceId ?? ctx.q("deviceId")
+            return cors(try await Self.$requestDevice.withValue(device) { try await route.handler(ctx) })
         } catch {
             emit(.log("\(method) \(path) failed: \(error)"))
             return cors(Resp.text("Server error", status: .internalServerError))

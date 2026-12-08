@@ -162,6 +162,48 @@ struct IOSMediaPlatform: MediaPlatform {
         return CGImageDestinationFinalize(dest) ? out as Data : nil
     }
 
+    /// Renders the video upright, scaled into a 16:9 frame with black bars, as H.264/AAC MP4.
+    func makeTVVersion(video: URL, to dest: URL) -> Bool {
+        let asset = AVURLAsset(url: video)
+        guard let (track, natural, transform, duration) = wait({ () async throws -> (AVAssetTrack, CGSize, CGAffineTransform, CMTime)? in
+            guard let t = try await asset.loadTracks(withMediaType: .video).first else { return nil }
+            return (t, try await t.load(.naturalSize), try await t.load(.preferredTransform), try await asset.load(.duration))
+        }) ?? nil else { return false }
+
+        // Upright size of the picture, then fit it into a 16:9 canvas.
+        let upright = CGRect(origin: .zero, size: natural).applying(transform)
+        let outH = min(1080, max(360, Int(abs(upright.height)) / 2 * 2))
+        let outW = outH * 16 / 9 / 2 * 2
+        let scale = min(CGFloat(outW) / abs(upright.width), CGFloat(outH) / abs(upright.height))
+        var t = transform.concatenating(CGAffineTransform(translationX: -upright.minX, y: -upright.minY))
+        t = t.concatenating(CGAffineTransform(scaleX: scale, y: scale))
+        t = t.concatenating(CGAffineTransform(translationX: (CGFloat(outW) - abs(upright.width) * scale) / 2,
+                                              y: (CGFloat(outH) - abs(upright.height) * scale) / 2))
+
+        let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+        layer.setTransform(t, at: .zero)
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = CMTimeRange(start: .zero, duration: duration)
+        instruction.layerInstructions = [layer]
+        instruction.backgroundColor = CGColor(red: 0, green: 0, blue: 0, alpha: 1)
+        let composition = AVMutableVideoComposition()
+        composition.renderSize = CGSize(width: outW, height: outH)
+        let fps = wait { try await track.load(.nominalFrameRate) } ?? 30
+        composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, min(60, fps.rounded()))))
+        composition.instructions = [instruction]
+
+        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else { return false }
+        export.videoComposition = composition
+        export.outputURL = dest
+        export.outputFileType = .mp4
+        export.shouldOptimizeForNetworkUse = true
+        let sem = DispatchSemaphore(value: 0)
+        export.exportAsynchronously { sem.signal() }
+        sem.wait()
+        if export.status != .completed { NSLog("TV version failed: \(String(describing: export.error))") }
+        return export.status == .completed
+    }
+
     private static func writeJPEG(_ img: CGImage, to url: URL, quality: Double) -> Bool {
         guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return false }
         CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
