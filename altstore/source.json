@@ -1,0 +1,33 @@
+{
+  "name": "Pocketfin",
+  "identifier": "com.shotnine.pocketfin.source",
+  "subtitle": "A Jellyfin-compatible media server on your iPhone",
+  "description": "Pocketfin turns your iPhone into a small media server that Jellyfin apps can connect to. Copy videos and music into the app with the Files app, then watch them from Swiftfin, Findroid, Infuse or Jellyfin for Android TV on the same Wi-Fi. Unofficial: not made or endorsed by the Jellyfin project.",
+  "iconURL": "https://raw.githubusercontent.com/shotnine/pocketfin/main/Support/AppIcon.png",
+  "website": "https://github.com/shotnine/pocketfin",
+  "tintColor": "#2FB6C9",
+  "featuredApps": [
+    "com.shotnine.pocketfin"
+  ],
+  "apps": [
+    {
+      "name": "Pocketfin",
+      "bundleIdentifier": "com.shotnine.pocketfin",
+      "developerName": "shotnine",
+      "subtitle": "A Jellyfin-compatible media server on your iPhone",
+      "localizedDescription": "Pocketfin runs a media server on your iPhone that speaks the Jellyfin API, so Jellyfin apps on your other devices can browse and play what's on your phone.\n\n• Libraries from folders: Movies, Shows, Music, and anything else as a folder view.\n• Reads names like \"Movie (2019)\" and \"S01E02\", .nfo files, local posters and fanart, music tags and album art.\n• Streams files as they are, with seeking. External subtitles (.srt, .vtt, .ass).\n• Resume points, watched status, favourites, Continue Watching and Next Up.\n• Username and password sign-in; optional background mode to keep serving with the screen off.\n\nNo transcoding: the player app has to support the file's format (Infuse, Swiftfin and Findroid play almost everything). Unofficial: not made or endorsed by the Jellyfin project.",
+      "iconURL": "https://raw.githubusercontent.com/shotnine/pocketfin/main/Support/AppIcon.png",
+      "tintColor": "#2FB6C9",
+      "category": "entertainment",
+      "screenshots": [],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Pocketfin serves your media to Jellyfin apps on your local network."
+        }
+      },
+      "versions": []
+    }
+  ],
+  "news": []
+}
