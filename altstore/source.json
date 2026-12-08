@@ -28,6 +28,15 @@
       },
       "versions": [
         {
+          "version": "1.0.1",
+          "buildVersion": "2",
+          "date": "2026-12-07",
+          "localizedDescription": "**Fixed in 1.0.1**\n\n- Vertical videos recorded on a phone are no longer stretched. Pocketfin now reports them at the size they're shown (for example 1080×1920, 9:16) instead of the landscape size they're stored at. Their thumbnails keep the portrait shape too.\n- Pocketfin re-reads your files once after updating so existing videos are fixed. On a big library the first scan takes a little longer.",
+          "downloadURL": "https://github.com/shotnine/pocketfin/releases/download/v1.0.1/Pocketfin-1.0.1.ipa",
+          "size": 3389260,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.0.0",
           "buildVersion": "1",
           "date": "2026-12-07",
@@ -40,6 +49,16 @@
     }
   ],
   "news": [
+    {
+      "title": "Pocketfin 1.0.1",
+      "identifier": "release-1.0.1",
+      "caption": "Fixed in 1.0.1**",
+      "date": "2026-12-07",
+      "tintColor": "#2FB6C9",
+      "appID": "com.shotnine.pocketfin",
+      "notify": true,
+      "url": "https://github.com/shotnine/pocketfin/releases/tag/v1.0.1"
+    },
     {
       "title": "Pocketfin 1.0.0",
       "identifier": "release-1.0.0",
