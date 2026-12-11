@@ -35,6 +35,7 @@ cd Dev && swift build && PF_PASSWORD=secret .build/debug/pocketfin-dev /path/to/
 
 ## Install
 - **AltStore / SideStore:** add the source
+  `https://raw.githubusercontent.com/shotnine/altstore/main/source.json` (the shotnine source, with all of shotnine's apps), or for Pocketfin on its own
   `https://raw.githubusercontent.com/shotnine/pocketfin/main/altstore/source.json`
 - Or download the IPA from [Releases](https://github.com/shotnine/pocketfin/releases) and sideload it.
 
