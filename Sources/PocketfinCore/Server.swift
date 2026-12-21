@@ -20,7 +20,6 @@ public enum ServerEvent: Sendable {
 
 /// A small Jellyfin-compatible media server.
 public final class PocketServer: @unchecked Sendable {
-    public let mediaDir: URL
     public let dataDir: URL
     public let cacheDir: URL
     let platform: MediaPlatform
@@ -40,18 +39,30 @@ public final class PocketServer: @unchecked Sendable {
     let tvState = Locked(TVState())
     let tvQueue = DispatchQueue(label: "pocketfin.tv", qos: .utility)
 
-    public init(mediaDir: URL, dataDir: URL, cacheDir: URL, platform: MediaPlatform = NoMediaPlatform()) {
-        self.mediaDir = mediaDir
+    
+    private let libraryDefs = Locked<[LibraryDefinition]>([])
+    private let librariesSet = Locked<Bool>(false)
+
+    public func setLibraries(_ libraries: [LibraryDefinition], rescanIfRunning: Bool = false) {
+        libraryDefs.set(libraries)
+        librariesSet.set(true)
+        if rescanIfRunning && isRunning { rescan() }
+    }
+    public init(dataDir: URL, cacheDir: URL, platform: MediaPlatform = NoMediaPlatform()) {
         self.dataDir = dataDir
         self.cacheDir = cacheDir
         self.platform = platform
-        try? FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
+
         configStore = ConfigStore(url: dataDir.appendingPathComponent("config.json"))
         userData = UserDataStore(url: dataDir.appendingPathComponent("userdata.json"))
         // Bump the name when probes learn something new, so files are re-read.
         probeCache = ProbeCache(url: cacheDir.appendingPathComponent("probe-cache-v2.json"))
         sessions.onChange = { [weak self] in self?.emit(.sessionsChanged) }
         registerRoutes()
+        try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        if let saved = LibrarySnapshot.load(from: dataDir.appendingPathComponent("library.json")) {
+            snapshot.set(saved)
+        }
     }
 
     public func setEventHandler(_ h: (@Sendable (ServerEvent) -> Void)?) { eventHandler.set(h) }
@@ -105,7 +116,7 @@ public final class PocketServer: @unchecked Sendable {
             discovery?.start()
         }
         emit(.started(port: port))
-        if library.libraries.isEmpty { rescan() }
+        if library.libraries.isEmpty { rescan(autoScan: true) }
     }
 
     public func stop() async {
@@ -125,7 +136,7 @@ public final class PocketServer: @unchecked Sendable {
     // MARK: Scanning
 
     /// Rescans in the background (coalescing overlapping requests).
-    public func rescan(completion: (@Sendable () -> Void)? = nil) {
+    public func rescan(autoScan : Bool = false, libraryIds : [String] = [], completion: (@Sendable () -> Void)? = nil) {
         let start = state.mutate { s -> Bool in
             if s.scanning { s.rescanQueued = true; return false }
             s.scanning = true
@@ -137,8 +148,11 @@ public final class PocketServer: @unchecked Sendable {
             repeat {
                 state.mutate { $0.rescanQueued = false }
                 lastFingerprint.set(fingerprint())
-                let scanner = Scanner(root: mediaDir, cacheDir: cacheDir, platform: platform, probeCache: probeCache)
-                snapshot.set(scanner.scan())
+                let scanner = Scanner(libraries: libraryDefs.get(), cacheDir: cacheDir, platform: platform, probeCache: probeCache)
+                scanner.onLog = { [weak self] msg in self?.emit(.log(msg)) }
+                let result = scanner.scan(autoScan: autoScan, previous: snapshot.get())
+                snapshot.set(result)
+                result.save(to: dataDir.appendingPathComponent("library.json"))
             } while state.mutate({ s -> Bool in
                 if s.rescanQueued { return true }
                 s.scanning = false
@@ -153,25 +167,42 @@ public final class PocketServer: @unchecked Sendable {
     /// Rescans only if files were added, removed or changed since the last scan.
     public func rescanIfChanged() {
         scanQueue.async { [self] in
-            if fingerprint() != lastFingerprint.get() { rescan() }
+            if fingerprint() != lastFingerprint.get() { rescan(autoScan: true) }
         }
     }
 
     /// Cheap summary of the media folder: paths, sizes and dates.
     func fingerprint() -> String {
-        var acc = ""
-        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-        if let en = FileManager.default.enumerator(at: mediaDir, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) {
-            var parts: [String] = []
-            for case let u as URL in en {
-                let v = try? u.resourceValues(forKeys: Set(keys))
-                parts.append("\(u.path)|\(v?.fileSize ?? -1)|\(v?.contentModificationDate?.timeIntervalSince1970 ?? 0)")
-            }
-            acc = IDs.stable(parts.sorted().joined(separator: "\n"))
-        }
-        return acc
-    }
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+        let dirs = libraryDefs.get().filter(\.autoScan).flatMap { $0.folders.map(\.url) }
 
+        var total = 0
+        func mix(_ url: URL, _ v: URLResourceValues?) {
+            var h = Hasher()
+            h.combine(url.path)
+            h.combine(v?.fileSize)
+            h.combine(v?.contentModificationDate)
+            total &+= h.finalize()
+        }
+
+        for dir in dirs {
+            mix(dir, nil)
+            guard let en = FileManager.default.enumerator(
+                at: dir,
+                includingPropertiesForKeys: Array(keys),
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for case let u as URL in en {
+                let v = try? u.resourceValues(forKeys: keys)
+                if v?.isDirectory == true, Scanner.ignoredFolders.contains(u.lastPathComponent.lowercased()) {
+                    en.skipDescendants()
+                    continue
+                }
+                mix(u, v)
+            }
+        }
+        return String(total)
+    }
     // MARK: Request handling
 
     func handle(_ req: HTTPRequest) async -> HTTPResponse {
