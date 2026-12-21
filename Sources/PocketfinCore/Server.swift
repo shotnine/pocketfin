@@ -41,22 +41,28 @@ public final class PocketServer: @unchecked Sendable {
 
     
     private let libraryDefs = Locked<[LibraryDefinition]>([])
+    private let librariesSet = Locked<Bool>(false)
+
     public func setLibraries(_ libraries: [LibraryDefinition], rescanIfRunning: Bool = false) {
         libraryDefs.set(libraries)
-        if rescanIfRunning && isRunning {
-            rescan()
-        }
+        librariesSet.set(true)
+        if rescanIfRunning && isRunning { rescan() }
     }
     public init(dataDir: URL, cacheDir: URL, platform: MediaPlatform = NoMediaPlatform()) {
         self.dataDir = dataDir
         self.cacheDir = cacheDir
         self.platform = platform
+
         configStore = ConfigStore(url: dataDir.appendingPathComponent("config.json"))
         userData = UserDataStore(url: dataDir.appendingPathComponent("userdata.json"))
         // Bump the name when probes learn something new, so files are re-read.
         probeCache = ProbeCache(url: cacheDir.appendingPathComponent("probe-cache-v2.json"))
         sessions.onChange = { [weak self] in self?.emit(.sessionsChanged) }
         registerRoutes()
+        try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        if let saved = LibrarySnapshot.load(from: dataDir.appendingPathComponent("library.json")) {
+            snapshot.set(saved)
+        }
     }
 
     public func setEventHandler(_ h: (@Sendable (ServerEvent) -> Void)?) { eventHandler.set(h) }
@@ -144,7 +150,9 @@ public final class PocketServer: @unchecked Sendable {
                 lastFingerprint.set(fingerprint())
                 let scanner = Scanner(libraries: libraryDefs.get(), cacheDir: cacheDir, platform: platform, probeCache: probeCache)
                 scanner.onLog = { [weak self] msg in self?.emit(.log(msg)) }
-                snapshot.set(scanner.scan(autoScan: autoScan))
+                let result = scanner.scan(autoScan: autoScan, previous: snapshot.get())
+                snapshot.set(result)
+                result.save(to: dataDir.appendingPathComponent("library.json"))
             } while state.mutate({ s -> Bool in
                 if s.rescanQueued { return true }
                 s.scanning = false

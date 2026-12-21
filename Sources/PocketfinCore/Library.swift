@@ -1,6 +1,7 @@
 import Foundation
 import Foundation
 
+
 public struct LibraryFolder: Sendable, Hashable {
     public let id: String
     public let url: URL
@@ -27,7 +28,7 @@ public struct LibraryDefinition: Sendable {
     }
 }
 
-public enum ItemKind: String, Sendable {
+public enum ItemKind: String, Sendable, Codable {
     case collectionFolder = "CollectionFolder"
     case movie = "Movie"
     case series = "Series"
@@ -49,7 +50,7 @@ public enum ItemKind: String, Sendable {
     }
 }
 
-public enum LibraryType: String, Sendable, CaseIterable {
+public enum LibraryType: String, Sendable, CaseIterable, Codable {
     case movies, tvshows, music, homevideos
 
     static func guess(folderName: String) -> LibraryType {
@@ -61,12 +62,12 @@ public enum LibraryType: String, Sendable, CaseIterable {
     }
 }
 
-struct ImageRef {
+struct ImageRef : Codable {
     let url: URL
     let tag: String
 }
 
-struct ExternalSubtitle {
+struct ExternalSubtitle : Codable {
     let url: URL
     let codec: String     // srt, vtt, ass, ssa
     let language: String?
@@ -74,7 +75,7 @@ struct ExternalSubtitle {
     let sdh: Bool
 }
 
-public final class Item {
+public final class Item : Codable {
     public let id: String
     public var kind: ItemKind
     public var name: String
@@ -611,7 +612,7 @@ final class Scanner {
 
     // MARK: Scan
 
-    func scan(libraryIds : [String] = [], autoScan : Bool = false) -> LibrarySnapshot {
+    func scan(libraryIds: [String] = [], autoScan: Bool = false, previous: LibrarySnapshot) -> LibrarySnapshot {
         items.removeAll(keepingCapacity: true)
         dirListing.removeAll(keepingCapacity: true)
         folderEntries.removeAll(keepingCapacity: true)
@@ -623,7 +624,14 @@ final class Scanner {
         onLog?("Starting Scan...")
         for def in libraries {
             if !libraryIds.isEmpty && !libraryIds.contains(def.id) { continue }
-            if autoScan && !def.autoScan { continue }
+            if autoScan && !def.autoScan {
+                let id = IDs.stable("library:custom:" + def.id)
+                if let old = previous.item(id) {
+                    libs.append(old)
+                    for item in previous.items.values where item.id == id || item.libraryId == id { add(item) }
+                }
+                continue
+            }
             let lib = Item(
                 id: IDs.stable("library:custom:" + def.id),
                 kind: .collectionFolder,
@@ -1046,5 +1054,23 @@ final class Scanner {
             parent.dateCreated = parent.childIds.compactMap { items[$0]?.dateCreated }.max() ?? parent.dateCreated
         }
         return hasMedia
+    }
+}
+private struct CachedLibrary: Codable {
+    var items: [Item]
+    var libraryIds: [String]
+}
+
+extension LibrarySnapshot {
+    func save(to file: URL) {
+        let cached = CachedLibrary(items: Array(items.values), libraryIds: libraries.map(\.id))
+        try? JSONEncoder().encode(cached).write(to: file, options: .atomic)
+    }
+
+    static func load(from file: URL) -> LibrarySnapshot? {
+        guard let d = try? Data(contentsOf: file),
+              let cached = try? JSONDecoder().decode(CachedLibrary.self, from: d) else { return nil }
+        let items = Dictionary(cached.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return LibrarySnapshot(items: items, libraries: cached.libraryIds.compactMap { items[$0] })
     }
 }
