@@ -1,11 +1,13 @@
 import PocketfinCore
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @State private var showHelp = false
     @State private var copied: String?
+    @State private var pickingDirectory = false
 
     var body: some View {
         NavigationStack {
@@ -24,7 +26,7 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $showHelp) { HelpView() }
-            .refreshable { model.rescan() }
+            .refreshable { model.rescan(autoScan: true) }
         }
     }
 
@@ -67,8 +69,21 @@ struct ContentView: View {
             }
         }
     }
+    
+  
+    
+    
 
     // MARK: Library
+    private func icon(for lib: SavedLibrary) -> String {
+        switch lib.type {
+        case LibraryType.movies.rawValue: return "film"
+        case LibraryType.tvshows.rawValue: return "tv"
+        case LibraryType.music.rawValue: return "music.note"
+        case LibraryType.homevideos.rawValue: return "folder"
+        default: return "folder"
+        }
+    }
 
     private var librarySection: some View {
         Section {
@@ -76,26 +91,34 @@ struct ContentView: View {
                 Text("No media yet. Open the Files app → On My iPhone → Pocketfin and copy videos into the Movies, Shows, Music or Videos folders.")
                     .font(.callout).foregroundStyle(.secondary)
             }
-            ForEach(model.libraries, id: \.name) { lib in
-                HStack {
-                    Image(systemName: icon(lib.type)).frame(width: 24).foregroundStyle(.tint)
-                    Text(lib.name)
-                    Spacer()
-                    Text("\(lib.count) \(LibrarySnapshot.unit(for: lib.type))").foregroundStyle(.secondary)
+            
+            ForEach(model.savedLibraries, id: \.id) { lib in
+                NavigationLink { EditLibraryView(library: lib) } label: {
+                    HStack {
+                        Image(systemName: icon(for: lib))
+                            .frame(width: 24)
+                            .foregroundStyle(.tint)
+                        Text(lib.name)
+                        Spacer()
+                        Text("\(lib.folders.count) folder\(lib.folders.count == 1 ? "" : "s")").foregroundStyle(.secondary)
+                    }
                 }
+            }
+            NavigationLink { EditLibraryView(library: nil) } label: {
+                Label("Add library…", systemImage: "plus")
             }
             Button {
                 model.rescan()
             } label: {
                 HStack {
-                    Label("Rescan library", systemImage: "arrow.clockwise")
+                    Label("Rescan all libraries", systemImage: "arrow.clockwise")
                     Spacer()
                     if model.scanning { ProgressView() }
                 }
             }
             .disabled(model.scanning)
             if let url = URL(string: "shareddocuments://" + AppModel.documents.path) {
-                Link(destination: url) { Label("Open folder in Files", systemImage: "folder") }
+                Link(destination: url) { Label("Open app folder in Files", systemImage: "folder") }
             }
         } header: {
             Text("Library")
@@ -293,3 +316,4 @@ struct HelpView: View {
         }
     }
 }
+

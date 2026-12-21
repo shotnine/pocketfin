@@ -5,6 +5,8 @@ import UIKit
 
 @MainActor
 final class AppModel: ObservableObject {
+    @AppStorage("isFirstDefFolderCreation") private static var isFirstDefFolderCreation : Bool = true
+    
     let server: PocketServer
     private let keepAlive = KeepAlive()
     private var timer: Timer?
@@ -33,14 +35,105 @@ final class AppModel: ObservableObject {
 
     static var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
 
+    // MARK: Saved
+    @Published public var savedLibraries: [SavedLibrary] = []
+    private struct Saved: Codable { var path: String; var bookmark: Data }
+    private var saved: [Saved] = []
+    private static let savedKey = "libraries"
+
+    static let librariesKey = "customLibraries"
+    var openFolders: [String: URL] = [:]      // not private, so the extension can use it
+
+     
+    static func loadLibraries() -> [SavedLibrary] {
+        guard let d = UserDefaults.standard.data(forKey: librariesKey) else { return [] }
+        return (try? JSONDecoder().decode([SavedLibrary].self, from: d)) ?? []
+    }
+ 
+    /// Turns a folder returned by the picker into something we can save.
+    func makeFolder(_ url: URL) -> SavedFolder? {
+        let opened = url.startAccessingSecurityScopedResource()
+        defer { if opened { url.stopAccessingSecurityScopedResource() } }
+        guard let bookmark = try? url.bookmarkData() else { return nil }
+        return SavedFolder(id: url.absoluteString, name: url.lastPathComponent, path: url.path, bookmark: bookmark)
+    }
+ 
+    /// Adds a library, or replaces the one with the same id.
+    func saveLibrary(_ lib: SavedLibrary) {
+        if let i = savedLibraries.firstIndex(where: { $0.id == lib.id }) {
+            savedLibraries[i] = lib
+        } else {
+            savedLibraries.append(lib)
+        }
+        commitLibraries()
+    }
+ 
+    /// True if the folder is open right now. False for e.g. an unplugged drive.
+    func isAvailable(_ folder: SavedFolder) -> Bool { openFolders[folder.id] != nil }
+ 
+    func deleteLibrary(_ id: String) {
+        savedLibraries.removeAll { $0.id == id }
+        commitLibraries()
+    }
+ 
+    private func commitLibraries(scan : Bool = true) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(savedLibraries), forKey: Self.librariesKey)
+        applyLibraries()
+        // Let go of folders that no library uses any more.
+        let live = Set(savedLibraries.flatMap { $0.folders.map(\.id) })
+        for (id, url) in openFolders where !live.contains(id) {
+            url.stopAccessingSecurityScopedResource()
+            openFolders[id] = nil
+        }
+        if scan {
+            server.rescan()
+        }
+    }
+ 
+    /// Reopens every saved folder and gives the server the current list of libraries.
+    /// Folders that can't be opened right now (an unplugged drive) are skipped, but stay saved.
+    func applyLibraries() {
+        var defs: [LibraryDefinition] = []
+        for li in savedLibraries.indices {
+            var folders: [LibraryFolder] = []
+            for fi in savedLibraries[li].folders.indices {
+                let saved = savedLibraries[li].folders[fi]
+                var stale = false
+                guard let url = try? URL(resolvingBookmarkData: saved.bookmark, bookmarkDataIsStale: &stale) else { continue }
+                if openFolders[saved.id] == nil {
+                    guard url.startAccessingSecurityScopedResource() else { continue }
+                    openFolders[saved.id] = url
+                }
+                savedLibraries[li].folders[fi].path = url.path   // keep the shown path current
+                if stale, let fresh = try? url.bookmarkData() {
+                    savedLibraries[li].folders[fi].bookmark = fresh
+                    UserDefaults.standard.set(try? JSONEncoder().encode(savedLibraries), forKey: Self.librariesKey)
+                }
+                folders.append(LibraryFolder(id: saved.id, url: url))
+            }
+            let l = savedLibraries[li]
+            defs.append(LibraryDefinition(id: l.id, name: l.name,
+                                          type: LibraryType(rawValue: l.type) ?? .homevideos,
+                                          folders: folders, autoScan: l.autoScan))
+        }
+        server.setLibraries(defs)
+    }
+
+    
+    // MARK: Init
+    
     init() {
         let fm = FileManager.default
         let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Pocketfin")
         let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Pocketfin")
-        Self.createStarterFolders()
-        server = PocketServer(mediaDir: Self.documents, dataDir: support, cacheDir: caches, platform: IOSMediaPlatform())
+        self.savedLibraries = Self.loadLibraries()
+
+        server = PocketServer(dataDir: support, cacheDir: caches, platform: IOSMediaPlatform())
         config = server.config
         devices = server.signedInDevices
+        
+        self.createStarterFolders()
+        self.applyLibraries()
         server.setEventHandler { [weak self] e in
             Task { @MainActor in self?.handle(e) }
         }
@@ -49,15 +142,35 @@ final class AppModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
+        
     }
 
     /// First launch: make the folders the scanner understands, so they show up in the Files app.
-    static func createStarterFolders() {
+    func createStarterFolders(appModel : AppModel? = nil) {
+        if !Self.isFirstDefFolderCreation { Self.isFirstDefFolderCreation = false; return }
         let fm = FileManager.default
-        let existing = (try? fm.contentsOfDirectory(atPath: documents.path))?.filter { !$0.hasPrefix(".") && $0 != "Inbox" } ?? []
+        let existing = (try? fm.contentsOfDirectory(atPath: Self.documents.path))?.filter { !$0.hasPrefix(".") && $0 != "Inbox" } ?? []
         guard existing.isEmpty else { return }
         for name in ["Movies", "Shows", "Music", "Videos"] {
-            try? fm.createDirectory(at: documents.appendingPathComponent(name), withIntermediateDirectories: true)
+            let path = Self.documents.appendingPathComponent(name)
+            try? fm.createDirectory(at: path, withIntermediateDirectories: true)
+
+            // Create libraries
+
+            var type : LibraryType = LibraryType.movies
+            let savedFolder : SavedFolder? = self.makeFolder(path)
+            let folders : [SavedFolder] = savedFolder == nil ? [] : [savedFolder!]
+            switch name {
+            case "Movies": type = .movies
+            case "Shows": type = .tvshows
+            case "Videos": type = .homevideos
+            default: type = .music
+            }
+            self.saveLibrary(SavedLibrary(id: UUID().uuidString,
+                                          name: name,
+                                          type: type.rawValue,
+                                              folders: folders,
+                                          autoScan: true))
         }
     }
 
@@ -84,7 +197,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func rescan() { server.rescan() }
+    func rescan(autoScan: Bool = false) { server.rescan() }
 
     func save(_ f: (inout ServerConfig) -> Void) {
         server.updateConfig(f)

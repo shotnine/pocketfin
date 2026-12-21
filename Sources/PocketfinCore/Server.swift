@@ -20,7 +20,6 @@ public enum ServerEvent: Sendable {
 
 /// A small Jellyfin-compatible media server.
 public final class PocketServer: @unchecked Sendable {
-    public let mediaDir: URL
     public let dataDir: URL
     public let cacheDir: URL
     let platform: MediaPlatform
@@ -40,12 +39,18 @@ public final class PocketServer: @unchecked Sendable {
     let tvState = Locked(TVState())
     let tvQueue = DispatchQueue(label: "pocketfin.tv", qos: .utility)
 
-    public init(mediaDir: URL, dataDir: URL, cacheDir: URL, platform: MediaPlatform = NoMediaPlatform()) {
-        self.mediaDir = mediaDir
+    
+    private let libraryDefs = Locked<[LibraryDefinition]>([])
+    public func setLibraries(_ libraries: [LibraryDefinition], rescanIfRunning: Bool = false) {
+        libraryDefs.set(libraries)
+        if rescanIfRunning && isRunning {
+            rescan()
+        }
+    }
+    public init(dataDir: URL, cacheDir: URL, platform: MediaPlatform = NoMediaPlatform()) {
         self.dataDir = dataDir
         self.cacheDir = cacheDir
         self.platform = platform
-        try? FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
         configStore = ConfigStore(url: dataDir.appendingPathComponent("config.json"))
         userData = UserDataStore(url: dataDir.appendingPathComponent("userdata.json"))
         // Bump the name when probes learn something new, so files are re-read.
@@ -105,7 +110,7 @@ public final class PocketServer: @unchecked Sendable {
             discovery?.start()
         }
         emit(.started(port: port))
-        if library.libraries.isEmpty { rescan() }
+        if library.libraries.isEmpty { rescan(autoScan: true) }
     }
 
     public func stop() async {
@@ -125,7 +130,7 @@ public final class PocketServer: @unchecked Sendable {
     // MARK: Scanning
 
     /// Rescans in the background (coalescing overlapping requests).
-    public func rescan(completion: (@Sendable () -> Void)? = nil) {
+    public func rescan(autoScan : Bool = false, completion: (@Sendable () -> Void)? = nil) {
         let start = state.mutate { s -> Bool in
             if s.scanning { s.rescanQueued = true; return false }
             s.scanning = true
@@ -137,8 +142,9 @@ public final class PocketServer: @unchecked Sendable {
             repeat {
                 state.mutate { $0.rescanQueued = false }
                 lastFingerprint.set(fingerprint())
-                let scanner = Scanner(root: mediaDir, cacheDir: cacheDir, platform: platform, probeCache: probeCache)
-                snapshot.set(scanner.scan())
+                let scanner = Scanner(libraries: libraryDefs.get(), cacheDir: cacheDir, platform: platform, probeCache: probeCache)
+                scanner.onLog = { [weak self] msg in self?.emit(.log(msg)) }
+                snapshot.set(scanner.scan(autoScan: autoScan))
             } while state.mutate({ s -> Bool in
                 if s.rescanQueued { return true }
                 s.scanning = false
@@ -153,25 +159,31 @@ public final class PocketServer: @unchecked Sendable {
     /// Rescans only if files were added, removed or changed since the last scan.
     public func rescanIfChanged() {
         scanQueue.async { [self] in
-            if fingerprint() != lastFingerprint.get() { rescan() }
+            if fingerprint() != lastFingerprint.get() { rescan(autoScan: true) }
         }
     }
 
     /// Cheap summary of the media folder: paths, sizes and dates.
     func fingerprint() -> String {
-        var acc = ""
         let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-        if let en = FileManager.default.enumerator(at: mediaDir, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) {
-            var parts: [String] = []
+        let defs = libraryDefs.get()
+        let dirs: [URL] = defs.flatMap { $0.folders.map(\.url) }
+
+        var parts: [String] = []
+        for dir in dirs {
+            parts.append(dir.path)
+            guard let en = FileManager.default.enumerator(
+                at: dir,
+                includingPropertiesForKeys: keys,
+                options: [.skipsHiddenFiles]
+            ) else { continue }
             for case let u as URL in en {
                 let v = try? u.resourceValues(forKeys: Set(keys))
                 parts.append("\(u.path)|\(v?.fileSize ?? -1)|\(v?.contentModificationDate?.timeIntervalSince1970 ?? 0)")
             }
-            acc = IDs.stable(parts.sorted().joined(separator: "\n"))
         }
-        return acc
+        return IDs.stable(parts.sorted().joined(separator: "\n"))
     }
-
     // MARK: Request handling
 
     func handle(_ req: HTTPRequest) async -> HTTPResponse {
