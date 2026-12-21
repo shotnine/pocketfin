@@ -197,7 +197,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func rescan(autoScan: Bool = false) { server.rescan() }
+    func rescan(autoScan: Bool = false, libraryIds : [String] = []) { server.rescan(autoScan: autoScan, libraryIds: libraryIds) }
 
     func save(_ f: (inout ServerConfig) -> Void) {
         server.updateConfig(f)

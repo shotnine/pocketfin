@@ -83,7 +83,9 @@ struct EditLibraryView: View {
             
             Section {
                 Button("Rescan library") {
-                    
+                    if let libraryID = existingID {
+                        model.rescan(autoScan: false, libraryIds: [libraryID])
+                    }
                 }
             }
 

@@ -136,7 +136,7 @@ public final class PocketServer: @unchecked Sendable {
     // MARK: Scanning
 
     /// Rescans in the background (coalescing overlapping requests).
-    public func rescan(autoScan : Bool = false, completion: (@Sendable () -> Void)? = nil) {
+    public func rescan(autoScan : Bool = false, libraryIds : [String] = [], completion: (@Sendable () -> Void)? = nil) {
         let start = state.mutate { s -> Bool in
             if s.scanning { s.rescanQueued = true; return false }
             s.scanning = true
@@ -173,24 +173,35 @@ public final class PocketServer: @unchecked Sendable {
 
     /// Cheap summary of the media folder: paths, sizes and dates.
     func fingerprint() -> String {
-        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-        let defs = libraryDefs.get()
-        let dirs: [URL] = defs.flatMap { $0.folders.map(\.url) }
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+        let dirs = libraryDefs.get().filter(\.autoScan).flatMap { $0.folders.map(\.url) }
 
-        var parts: [String] = []
+        var total = 0
+        func mix(_ url: URL, _ v: URLResourceValues?) {
+            var h = Hasher()
+            h.combine(url.path)
+            h.combine(v?.fileSize)
+            h.combine(v?.contentModificationDate)
+            total &+= h.finalize()
+        }
+
         for dir in dirs {
-            parts.append(dir.path)
+            mix(dir, nil)
             guard let en = FileManager.default.enumerator(
                 at: dir,
-                includingPropertiesForKeys: keys,
+                includingPropertiesForKeys: Array(keys),
                 options: [.skipsHiddenFiles]
             ) else { continue }
             for case let u as URL in en {
-                let v = try? u.resourceValues(forKeys: Set(keys))
-                parts.append("\(u.path)|\(v?.fileSize ?? -1)|\(v?.contentModificationDate?.timeIntervalSince1970 ?? 0)")
+                let v = try? u.resourceValues(forKeys: keys)
+                if v?.isDirectory == true, Scanner.ignoredFolders.contains(u.lastPathComponent.lowercased()) {
+                    en.skipDescendants()
+                    continue
+                }
+                mix(u, v)
             }
         }
-        return IDs.stable(parts.sorted().joined(separator: "\n"))
+        return String(total)
     }
     // MARK: Request handling
 
