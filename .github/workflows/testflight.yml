@@ -18,6 +18,9 @@ jobs:
     runs-on: xcode-27   # GitHub image with Xcode 27 (iOS 27 SDK, required for uploads from April 2027)
     steps:
       - uses: actions/checkout@v5
+        with:
+          repository: shotnine/ScrollStitch
+          ref: 5b617df8ef7de28c48527b82e42deac4ccb433f4
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_27.2.app
       - name: Generate Xcode project
@@ -30,7 +33,7 @@ jobs:
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.upload) }}
         run: |
           status=0
-          xcodebuild build -project AppStore/Pocketfin.xcodeproj -scheme Pocketfin \
+          xcodebuild build -project AppStore/ScrollStitch.xcodeproj -scheme ScrollStitch \
             -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO \
             MARKETING_VERSION="$VER" CURRENT_PROJECT_VERSION="$BUILD" > build.log 2>&1 || status=$?
           tail -40 build.log
@@ -53,14 +56,14 @@ jobs:
           KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
           printf '%s\n' "$KEY_P8" > "$KEY_PATH"
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
-          xcodebuild archive -project AppStore/Pocketfin.xcodeproj -scheme Pocketfin \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Pocketfin.xcarchive" \
+          xcodebuild archive -project AppStore/ScrollStitch.xcodeproj -scheme ScrollStitch \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/ScrollStitch.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM_ID" MARKETING_VERSION="$VER" CURRENT_PROJECT_VERSION="$BUILD" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -40
           # The archive is built unsigned: signing it here made Apple issue a new development
           # certificate on every run (the runner keeps none), until the account hit its limit.
           # The export below signs with Xcode's cloud-managed distribution certificate instead.
           /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM_ID" AppStore/ExportOptions.plist
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Pocketfin.xcarchive" \
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/ScrollStitch.xcarchive" \
             -exportOptionsPlist AppStore/ExportOptions.plist -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" | tail -40
           rm -f "$KEY_PATH"
