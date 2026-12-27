@@ -28,6 +28,15 @@
       },
       "versions": [
         {
+          "version": "1.0.4",
+          "buildVersion": "5",
+          "date": "2026-12-27",
+          "localizedDescription": "**Pocketfin is now called JelliFin**, and works with Fire TV / Android TV apps\n\n- New name: JelliFin. It updates your existing install; your media, settings and sign-ins stay.\n- Fixed: the Jellyfin app for Android TV / Fire TV and Wholphin crashed as soon as they connected.\n- Fixed: Wholphin couldn't play anything. Video and music streams now also work for apps that don't send their sign-in with the stream, but only from the address of a device that's signed in.\n- New: features of the Litefin server plugin are built in for the Litefin TV app: settings backups, Continue Watching and Next Up in one row, the hero banner, faster home rows and library pictures. Seerr and anime markers aren't included. Based on [litefin-plugin](https://github.com/MoazSalem/litefin-plugin) by MoazSalem (GPL-3.0).\n- Fixed: the \"last played\" date sent by an app was ignored.\n\nThe Android TV apps were tested in an emulator, not yet on a real Fire TV. JelliFin is unofficial and not affiliated with the Jellyfin project.",
+          "downloadURL": "https://github.com/shotnine/pocketfin/releases/download/v1.0.4/Pocketfin-1.0.4.ipa",
+          "size": 3580489,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.0.2",
           "buildVersion": "3",
           "date": "2026-12-07",
@@ -58,6 +67,16 @@
     }
   ],
   "news": [
+    {
+      "title": "JelliFin 1.0.4",
+      "identifier": "release-1.0.4",
+      "caption": "Pocketfin is now called JelliFin**, and works with Fire TV / Android TV apps",
+      "date": "2026-12-27",
+      "tintColor": "#2FB6C9",
+      "appID": "com.shotnine.pocketfin",
+      "notify": true,
+      "url": "https://github.com/shotnine/pocketfin/releases/tag/v1.0.4"
+    },
     {
       "title": "Pocketfin 1.0.2",
       "identifier": "release-1.0.2",
