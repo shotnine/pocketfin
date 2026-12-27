@@ -27,7 +27,7 @@ app["versions"].insert(0, {
 })
 src["news"] = [n for n in src.get("news", []) if n.get("identifier") != f"release-{version}"]
 src["news"].insert(0, {
-    "title": f"Pocketfin {version}",
+    "title": f"JelliFin {version}",
     "identifier": f"release-{version}",
     "caption": notes.splitlines()[0].lstrip("-*# ").strip()[:120] if notes else "New version",
     "date": datetime.date.today().isoformat(),

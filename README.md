@@ -1,4 +1,6 @@
-# Pocketfin
+# JelliFin
+
+Formerly Pocketfin; the repository, bundle ID and file names keep the old name.
 
 A small **Jellyfin-compatible media server that runs on an iPhone**. Copy videos and music into the app
 with the Files app, and watch them from any Jellyfin client on the same Wi-Fi (Swiftfin, Findroid,
@@ -15,6 +17,7 @@ HTTP API that clients use for browsing, playback, resume points and watched stat
 - Direct play / download with HTTP range requests (seeking)
 - External subtitles (`movie.en.srt`, `.vtt`, `.ass`), SRT→VTT conversion
 - Resume points, watched/unwatched, favourites, Continue Watching, Next Up, Latest, search
+- Built-in [Litefin plugin](https://github.com/MoazSalem/litefin-plugin) features for the Litefin TV app: settings backups, merged Continue Watching / Next Up, hero banner, faster home rows, library pictures (no Seerr or anime markers)
 - Login with username/password, persistent tokens, UDP auto-discovery (port 7359), WebSocket keep-alive
 - Background mode (silent audio) so iOS doesn't suspend the server
 
@@ -35,7 +38,7 @@ cd Dev && swift build && PF_PASSWORD=secret .build/debug/pocketfin-dev /path/to/
 
 ## Install
 - **AltStore / SideStore:** add the source
-  `https://raw.githubusercontent.com/shotnine/altstore/main/source.json` (the shotnine source, with all of shotnine's apps), or for Pocketfin on its own
+  `https://raw.githubusercontent.com/shotnine/altstore/main/source.json` (the shotnine source, with all of shotnine's apps), or for JelliFin on its own
   `https://raw.githubusercontent.com/shotnine/pocketfin/main/altstore/source.json`
 - Or download the IPA from [Releases](https://github.com/shotnine/pocketfin/releases) and sideload it.
 
@@ -43,5 +46,5 @@ cd Dev && swift build && PF_PASSWORD=secret .build/debug/pocketfin-dev /path/to/
 `./build.sh`, commit, then `./release.sh notes.md` (GitHub release with the IPA + AltStore source update).
 
 ## License
-GPL-3.0. Pocketfin is unofficial and not affiliated with the Jellyfin project. It uses
+GPL-3.0. JelliFin is unofficial and not affiliated with the Jellyfin project. It uses
 [FlyingFox](https://github.com/swhitty/FlyingFox) (MIT).

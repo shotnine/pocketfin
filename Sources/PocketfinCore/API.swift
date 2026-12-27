@@ -11,6 +11,7 @@ extension PocketServer {
         registerPlayback(&r)
         registerMedia(&r)
         registerMisc(&r)
+        registerLitefin(&r)
         router = r
     }
 
@@ -21,13 +22,9 @@ extension PocketServer {
         r.add("GET", "/System/Info") { c in Resp.json(c.server.systemInfo(host: c.req.headers[.host])) }
         r.add("GET,POST", "/System/Ping", auth: false) { _ in Resp.json("Jellyfin Server") }
         r.add("GET", "/System/Endpoint") { _ in Resp.json(["IsLocal": true, "IsInNetwork": true]) }
-        r.add("GET", "/System/Configuration") { c in
-            Resp.json(["EnableFolderView": false, "EnableGroupingIntoCollections": false, "ServerName": c.server.config.serverName,
-                       "UICulture": "en-US", "MinResumePct": 5, "MaxResumePct": 90, "MinResumeDurationSeconds": 300,
-                       "IsStartupWizardCompleted": true, "EnableMetrics": false, "QuickConnectAvailable": false] as JSONObject)
-        }
+        r.add("GET", "/System/Configuration") { c in Resp.json(c.server.serverConfiguration()) }
         r.add("GET", "/System/Logs") { _ in Resp.json([JSONObject]()) }
-        r.add("GET", "/Plugins") { _ in Resp.json([JSONObject]()) }
+        r.add("GET", "/Plugins") { _ in Resp.json([PocketServer.litefinPlugin]) }
         r.add("GET", "/Packages") { _ in Resp.json([JSONObject]()) }
         r.add("GET", "/ScheduledTasks") { _ in Resp.json([JSONObject]()) }
         r.add("GET", "/Branding/Configuration", auth: false) { _ in
@@ -45,9 +42,9 @@ extension PocketServer {
             return HTTPResponse(statusCode: .ok, headers: [.contentType: "application/octet-stream"], body: Data(count: size))
         }
         let page = """
-        <!doctype html><html><head><meta name="viewport" content="width=device-width"><title>Pocketfin</title></head>
+        <!doctype html><html><head><meta name="viewport" content="width=device-width"><title>JelliFin</title></head>
         <body style="font-family:-apple-system,sans-serif;max-width:32em;margin:3em auto;padding:0 1em">
-        <h1>Pocketfin</h1><p>This is a Jellyfin-compatible server running on an iPhone.</p>
+        <h1>JelliFin</h1><p>This is a Jellyfin-compatible server running on an iPhone. Not affiliated with the Jellyfin project.</p>
         <p>Connect with a Jellyfin app (Swiftfin, Findroid, Infuse, Jellyfin for Android TV, ...) using this address.</p>
         </body></html>
         """
@@ -196,7 +193,7 @@ extension PocketServer {
         r.add("GET", "/Items/{id}/Ancestors") { c in
             Resp.json(c.snap.ancestors(of: c.p("id")).map { c.server.dto($0, c.snap, fields: []) } + [c.server.rootFolderDto(c.snap)])
         }
-        for sub in ["Similar", "Intros", "AdditionalParts", "InstantMix"] {
+        for sub in ["Similar", "Intros", "AdditionalParts", "InstantMix", "Collections"] {
             r.add("GET", "/Items/{id}/\(sub)") { _ in Resp.emptyResult }
             r.add("GET", "/Users/{userId}/Items/{id}/\(sub)") { _ in Resp.emptyResult }
             r.add("GET", "/Videos/{id}/\(sub)") { _ in Resp.emptyResult }
@@ -205,7 +202,7 @@ extension PocketServer {
             r.add("GET", "/Albums/{id}/\(sub)") { _ in Resp.emptyResult }
             r.add("GET", "/Artists/{id}/\(sub)") { _ in Resp.emptyResult }
         }
-        for sub in ["SpecialFeatures", "LocalTrailers", "Collections"] {
+        for sub in ["SpecialFeatures", "LocalTrailers"] {
             r.add("GET", "/Items/{id}/\(sub)") { _ in Resp.json([JSONObject]()) }
             r.add("GET", "/Users/{userId}/Items/{id}/\(sub)") { _ in Resp.json([JSONObject]()) }
         }
@@ -213,8 +210,11 @@ extension PocketServer {
             let empty: JSONObject = ["Items": [JSONObject](), "TotalRecordCount": 0, "StartIndex": 0, "OwnerId": c.p("id")]
             return Resp.json(["ThemeVideosResult": empty, "ThemeSongsResult": empty, "SoundtrackSongsResult": empty])
         }
-        r.add("GET", "/Items/{id}/ThemeSongs") { _ in Resp.emptyResult }
-        r.add("GET", "/Items/{id}/ThemeVideos") { _ in Resp.emptyResult }
+        for sub in ["ThemeSongs", "ThemeVideos"] {
+            r.add("GET", "/Items/{id}/\(sub)") { c in
+                Resp.json(["Items": [JSONObject](), "TotalRecordCount": 0, "StartIndex": 0, "OwnerId": c.p("id")] as JSONObject)
+            }
+        }
         r.add("GET", "/Items/{id}/Lyrics") { _ in Resp.notFound }
         r.add("GET", "/Audio/{id}/Lyrics") { _ in Resp.notFound }
         r.add("GET", "/MediaSegments/{id}") { _ in Resp.emptyResult }
@@ -392,6 +392,16 @@ extension PocketServer {
         let limit = c.qInt("limit") ?? 16
         let includeTypes = Set(c.qList("includeItemTypes").map { $0.lowercased() })
         let libs: [Item] = c.q("parentId").flatMap { snap.item($0) }.map { [$0] } ?? snap.libraries
+        var out = latestItems(in: libs, snap)
+        if !includeTypes.isEmpty {
+            out = out.filter { includeTypes.contains($0.kind.rawValue.lowercased()) || ($0.kind == .series && includeTypes.contains("episode")) }
+        }
+        let f = fields(c)
+        return out.prefix(limit).map { dto($0, snap, fields: f) }
+    }
+
+    /// Unwatched additions to these libraries, newest first.
+    func latestItems(in libs: [Item], _ snap: LibrarySnapshot) -> [Item] {
         var out: [Item] = []
         for lib in libs {
             switch lib.collectionType {
@@ -408,11 +418,7 @@ extension PocketServer {
                 out += snap.descendants(of: lib.id).filter { $0.kind.isPlayable && !userData.get($0.id).played }
             }
         }
-        if !includeTypes.isEmpty {
-            out = out.filter { includeTypes.contains($0.kind.rawValue.lowercased()) || ($0.kind == .series && includeTypes.contains("episode")) }
-        }
-        let f = fields(c)
-        return out.sorted { $0.dateCreated > $1.dateCreated }.prefix(limit).map { dto($0, snap, fields: f) }
+        return out.sorted { $0.dateCreated > $1.dateCreated }
     }
 
     func resume(_ c: Ctx) -> HTTPResponse {
@@ -579,6 +585,7 @@ extension PocketServer {
                 if let f = b.ciBool("IsFavorite") { d.isFavorite = f }
                 if let pos = b.ciInt64("PlaybackPositionTicks") { d.positionTicks = pos }
                 if let n = b.ciInt64("PlayCount") { d.playCount = Int(n) }
+                if let when = b.ciString("LastPlayedDate").flatMap(DateFormat.parse) { d.lastPlayed = when }
             }
             return Resp.json(c.server.userItemData(it, c.snap))
         }
@@ -638,17 +645,17 @@ extension PocketServer {
             return Resp.file(url, req: c.req)
         }
         for kind in ["Videos", "Audio"] {
-            r.add("GET", "/\(kind)/{id}/stream", stream)
-            r.add("GET", "/\(kind)/{id}/stream.{ext}", stream)
-            r.add("GET", "/\(kind)/{id}/{mediaSourceId}/stream", stream)
-            r.add("GET", "/\(kind)/{id}/{mediaSourceId}/stream.{ext}", stream)
+            r.add("GET", "/\(kind)/{id}/stream", orSignedInAddress: true, stream)
+            r.add("GET", "/\(kind)/{id}/stream.{ext}", orSignedInAddress: true, stream)
+            r.add("GET", "/\(kind)/{id}/{mediaSourceId}/stream", orSignedInAddress: true, stream)
+            r.add("GET", "/\(kind)/{id}/{mediaSourceId}/stream.{ext}", orSignedInAddress: true, stream)
             r.add("GET", "/\(kind)/{id}/master.m3u8") { _ in Resp.bad("Transcoding is not supported by this server.") }
             r.add("GET", "/\(kind)/{id}/main.m3u8") { _ in Resp.bad("Transcoding is not supported by this server.") }
         }
-        r.add("GET", "/Audio/{id}/universal", stream)
-        r.add("GET", "/Audio/{id}/universal.{ext}", stream)
-        r.add("GET", "/Items/{id}/Download", stream)
-        r.add("GET", "/Items/{id}/File", stream)
+        r.add("GET", "/Audio/{id}/universal", orSignedInAddress: true, stream)
+        r.add("GET", "/Audio/{id}/universal.{ext}", orSignedInAddress: true, stream)
+        r.add("GET", "/Items/{id}/Download", orSignedInAddress: true, stream)
+        r.add("GET", "/Items/{id}/File", orSignedInAddress: true, stream)
 
         let image: Router.Handler = { c in c.server.serveImage(c) }
         for base in ["/Items/{id}/Images/{type}", "/Items/{id}/Images/{type}/{index}",
@@ -658,7 +665,8 @@ extension PocketServer {
         r.add("GET", "/Items/{id}/Images") { c in
             guard let it = c.snap.item(c.p("id")) else { return Resp.notFound }
             return Resp.json(it.images.map { type, ref -> JSONObject in
-                ["ImageType": type, "ImageTag": ref.tag, "Path": ref.url.path, "ImageIndex": 0]
+                ["ImageType": type, "ImageTag": ref.tag, "Path": ref.url.path, "ImageIndex": 0,
+                 "Size": (try? ref.url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0]
             })
         }
         r.add("GET", "/Artists/{name}/Images/{type}", auth: false) { c in
@@ -748,13 +756,20 @@ extension Ctx {
 
 /// Keeps Jellyfin clients' WebSocket happy: answers KeepAlive and asks for one every 30 s.
 struct JellyfinSocket: WSMessageHandler {
+    /// Every message needs a MessageId: the Kotlin SDK (Android TV, Wholphin) crashes without one.
+    static func message(_ type: String, data: Any? = nil) -> WSMessage {
+        var m: JSONObject = ["MessageType": type, "MessageId": IDs.random()]
+        if let data { m["Data"] = data }
+        return .text(String(decoding: JSON.data(m), as: UTF8.self))
+    }
+
     func makeMessages(for client: AsyncStream<WSMessage>) async throws -> AsyncStream<WSMessage> {
         AsyncStream { cont in
-            cont.yield(.text(#"{"MessageType":"ForceKeepAlive","Data":30}"#))
+            cont.yield(Self.message("ForceKeepAlive", data: 30))
             let task = Task {
                 for await msg in client {
                     if case let .text(t) = msg, t.contains("KeepAlive") {
-                        cont.yield(.text(#"{"MessageType":"KeepAlive"}"#))
+                        cont.yield(Self.message("KeepAlive"))
                     }
                 }
                 cont.finish()

@@ -9,7 +9,7 @@ ipa="xtool/Pocketfin-$ver.ipa"
 [[ -f "$ipa" ]] || { echo "Missing $ipa: run ./build.sh first"; exit 1; }
 git diff --quiet && git diff --cached --quiet || { echo "Commit your changes first"; exit 1; }
 git push -q
-gh release create "v$ver" "$ipa" --title "Pocketfin $ver" --notes-file "$notes"
+gh release create "v$ver" "$ipa" --title "JelliFin $ver" --notes-file "$notes"
 python3 altstore/update_source.py "$ver" "$build" "$ipa" "$notes"
 git add altstore/source.json
 git commit -q -m "AltStore source: $ver"

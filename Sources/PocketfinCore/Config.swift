@@ -3,7 +3,7 @@ import Foundation
 /// Persistent server settings, stored as JSON in the app's support folder.
 public struct ServerConfig: Codable, Sendable, Equatable {
     public var serverId: String = IDs.random()
-    public var serverName: String = "Pocketfin"
+    public var serverName: String = "JelliFin"
     public var port: UInt16 = 8096
     public var userId: String = IDs.random()
     public var userName: String = "admin"
@@ -30,6 +30,7 @@ public struct ServerConfig: Codable, Sendable, Equatable {
         let d = ServerConfig()
         serverId = try c.decodeIfPresent(String.self, forKey: .serverId) ?? d.serverId
         serverName = try c.decodeIfPresent(String.self, forKey: .serverName) ?? d.serverName
+        if serverName == "Pocketfin" { serverName = d.serverName } // the app's old name, never changed by the user
         port = try c.decodeIfPresent(UInt16.self, forKey: .port) ?? d.port
         userId = try c.decodeIfPresent(String.self, forKey: .userId) ?? d.userId
         userName = try c.decodeIfPresent(String.self, forKey: .userName) ?? d.userName

@@ -27,7 +27,10 @@ public final class PocketServer: @unchecked Sendable {
     let configStore: ConfigStore
     let userData: UserDataStore
     let sessions = SessionStore()
+    /// The last valid token seen from each address, for players that fetch media without one.
+    private let signedInAddresses = Locked<[String: (token: String, seen: Date)]>([:])
     let probeCache: ProbeCache
+    let litefinBackups: LitefinBackupStore
     var router = Router()
 
     private let snapshot = Locked<LibrarySnapshot>(.empty)
@@ -48,6 +51,7 @@ public final class PocketServer: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: mediaDir, withIntermediateDirectories: true)
         configStore = ConfigStore(url: dataDir.appendingPathComponent("config.json"))
         userData = UserDataStore(url: dataDir.appendingPathComponent("userdata.json"))
+        litefinBackups = LitefinBackupStore(url: dataDir.appendingPathComponent("litefin-backups.json"))
         // Bump the name when probes learn something new, so files are re-read.
         probeCache = ProbeCache(url: cacheDir.appendingPathComponent("probe-cache-v2.json"))
         sessions.onChange = { [weak self] in self?.emit(.sessionsChanged) }
@@ -191,19 +195,33 @@ public final class PocketServer: @unchecked Sendable {
         case let .ip4(ip, _), let .ip6(ip, _): addr = ip
         default: addr = "?"
         }
-        if route.requiresAuth {
-            guard let t = auth.token, config.tokens[t] != nil else { return cors(Resp.unauthorized) }
+        var token = auth.token
+        if let t = token, config.tokens[t] != nil {
+            signedInAddresses.mutate { $0[addr] = (t, Date()) }
+        } else if route.requiresAuth {
+            guard token == nil, route.allowsSignedInAddress, let t = signedInToken(at: addr) else { return cors(Resp.unauthorized) }
+            token = t
         }
         if auth.deviceId != nil, auth.token != nil { sessions.touch(auth, address: addr) }
         let body = (try? await req.bodyData) ?? Data()
         let ctx = Ctx(req: req, params: params, auth: auth, body: body, server: self, snap: snapshot.get())
         do {
-            let device = deviceId(forToken: auth.token) ?? auth.deviceId ?? ctx.q("deviceId")
+            let device = deviceId(forToken: token) ?? auth.deviceId ?? ctx.q("deviceId")
             return cors(try await Self.$requestDevice.withValue(device) { try await route.handler(ctx) })
         } catch {
             emit(.log("\(method) \(path) failed: \(error)"))
             return cors(Resp.text("Server error", status: .internalServerError))
         }
+    }
+
+    /// The token of a device that signed in from this address and was active in the last 12 hours.
+    /// Jellyfin serves streams to anyone, so apps built on its Kotlin SDK (Wholphin, Android TV)
+    /// don't send their token to the player's stream URL.
+    private func signedInToken(at address: String) -> String? {
+        guard let e = signedInAddresses.get()[address], config.tokens[e.token] != nil,
+              e.seen > Date().addingTimeInterval(-12 * 3600) else { return nil }
+        signedInAddresses.mutate { $0[address]?.seen = Date() }
+        return e.token
     }
 
     private func cors(_ r: HTTPResponse) -> HTTPResponse {

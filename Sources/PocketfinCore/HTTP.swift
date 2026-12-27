@@ -182,16 +182,18 @@ struct Router {
         let methods: Set<String>
         let segments: [String]
         let requiresAuth: Bool
+        /// Also accepts requests without a token from a signed-in device's address.
+        let allowsSignedInAddress: Bool
         let handler: Handler
     }
 
     private(set) var routes: [Route] = []
 
     /// `path` may list several comma-separated alternatives.
-    mutating func add(_ methods: String, _ path: String, auth: Bool = true, _ handler: @escaping Handler) {
+    mutating func add(_ methods: String, _ path: String, auth: Bool = true, orSignedInAddress: Bool = false, _ handler: @escaping Handler) {
         for alt in path.split(separator: ",") {
             let segs = alt.split(separator: "/").map(String.init)
-            routes.append(Route(methods: Set(methods.split(separator: ",").map { String($0).uppercased() }), segments: segs, requiresAuth: auth, handler: handler))
+            routes.append(Route(methods: Set(methods.split(separator: ",").map { String($0).uppercased() }), segments: segs, requiresAuth: auth, allowsSignedInAddress: orSignedInAddress, handler: handler))
         }
     }
 

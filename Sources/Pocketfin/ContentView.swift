@@ -73,7 +73,7 @@ struct ContentView: View {
     private var librarySection: some View {
         Section {
             if model.libraries.isEmpty && !model.scanning {
-                Text("No media yet. Open the Files app → On My iPhone → Pocketfin and copy videos into the Movies, Shows, Music or Videos folders.")
+                Text("No media yet. Open the Files app → On My iPhone → JelliFin and copy videos into the Movies, Shows, Music or Videos folders.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             ForEach(model.libraries, id: \.name) { lib in
@@ -213,9 +213,9 @@ struct ContentView: View {
                                                    set: { v in model.save { $0.enableDiscovery = v }; model.restart() }))
             HStack {
                 Text("Server name")
-                TextField("Pocketfin", text: $editServerName)
+                TextField("JelliFin", text: $editServerName)
                     .multilineTextAlignment(.trailing)
-                    .onSubmit { model.save { $0.serverName = editServerName.isEmpty ? "Pocketfin" : editServerName } }
+                    .onSubmit { model.save { $0.serverName = editServerName.isEmpty ? "JelliFin" : editServerName } }
             }
             HStack {
                 Text("Port")
@@ -265,7 +265,7 @@ struct HelpView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Group {
                         Text("Adding media").font(.headline)
-                        Text("Open the Files app → On My iPhone → Pocketfin. Each top-level folder becomes a library; its name sets the type:")
+                        Text("Open the Files app → On My iPhone → JelliFin. Each top-level folder becomes a library; its name sets the type:")
                         Text("""
                         • Movies (or Films): one file per movie, optionally in its own folder — "Movies/Alien (1979)/Alien.mkv".
                         • Shows (or TV, Series, Anime): one folder per show — "Shows/Show Name/Season 1/S01E01.mkv".
@@ -282,7 +282,7 @@ struct HelpView: View {
                     }
                     Group {
                         Text("Staying online").font(.headline)
-                        Text("iOS suspends apps in the background. With \"Keep running in background\" on, Pocketfin plays silent audio to stay awake. For long sessions, keep the phone plugged in. Auto-discovery may not work on all networks; enter the address by hand if the app doesn't find the server.")
+                        Text("iOS suspends apps in the background. With \"Keep running in background\" on, JelliFin plays silent audio to stay awake. For long sessions, keep the phone plugged in. Auto-discovery may not work on all networks; enter the address by hand if the app doesn't find the server.")
                             .font(.callout)
                     }
                 }

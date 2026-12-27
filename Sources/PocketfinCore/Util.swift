@@ -111,6 +111,12 @@ enum DateFormat {
         let s = iso.string(from: d) // 2026-12-07T12:00:00.000Z
         return s.replacingOccurrences(of: "Z", with: "0000Z")
     }
+
+    /// Reads what clients send: with or without fractional seconds.
+    static func parse(_ s: String) -> Date? {
+        lock.lock(); defer { lock.unlock() }
+        return iso.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+    }
 }
 
 /// A tiny lock-protected box.

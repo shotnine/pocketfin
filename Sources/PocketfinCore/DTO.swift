@@ -413,6 +413,36 @@ extension PocketServer {
         return d
     }
 
+    /// Everything the Kotlin SDK marks as required; most of it means nothing here.
+    func serverConfiguration() -> JSONObject {
+        [
+            "ServerName": config.serverName, "UICulture": "en-US", "IsStartupWizardCompleted": true,
+            "PreferredMetadataLanguage": "en", "MetadataCountryCode": "US", "MetadataPath": "",
+            "MinResumePct": 5, "MaxResumePct": 90, "MinResumeDurationSeconds": 300,
+            "MinAudiobookResume": 5, "MaxAudiobookResume": 5, "InactiveSessionThreshold": 0,
+            "LogFileRetentionDays": 3, "LibraryMonitorDelay": 60, "LibraryUpdateDuration": 30, "CacheSize": 0,
+            "EnableMetrics": false, "EnableNormalizedItemByNameIds": true, "IsPortAuthorized": true,
+            "QuickConnectAvailable": false, "EnableCaseSensitiveItemIds": true, "DisableLiveTvChannelUserDataName": true,
+            "SkipDeserializationForBasicTypes": true, "SaveMetadataHidden": false, "RemoteClientBitrateLimit": 0,
+            "EnableFolderView": false, "EnableGroupingIntoCollections": false,
+            "EnableGroupingMoviesIntoCollections": false, "EnableGroupingShowsIntoCollections": false,
+            "DisplaySpecialsWithinSeasons": true, "EnableExternalContentInSuggestions": false,
+            "EnableSlowResponseWarning": false, "SlowResponseThresholdMs": 500, "ImageExtractionTimeoutMs": 0,
+            "LibraryScanFanoutConcurrency": 0, "LibraryMetadataRefreshConcurrency": 0, "ParallelImageEncodingLimit": 0,
+            "RemoveOldPlugins": false, "AllowClientLogUpload": false, "EnableLegacyAuthorization": true,
+            "DummyChapterDuration": 0, "ChapterImageResolution": "MatchSource", "ImageSavingConvention": "Compatible",
+            "SortReplaceCharacters": [String](), "SortRemoveCharacters": [String](), "SortRemoveWords": [String](),
+            "MetadataOptions": [JSONObject](), "ContentTypes": [JSONObject](), "CodecsUsed": [String](),
+            "PluginRepositories": [JSONObject](), "PathSubstitutions": [JSONObject](), "CorsHosts": ["*"],
+            "CastReceiverApplications": [JSONObject](),
+            "TrickplayOptions": [
+                "EnableHwAcceleration": false, "EnableHwEncoding": false, "EnableKeyFrameOnlyExtraction": false,
+                "ScanBehavior": "NonBlocking", "ProcessPriority": "BelowNormal", "Interval": 10000,
+                "WidthResolutions": [320], "TileWidth": 10, "TileHeight": 10, "Qscale": 4, "JpegQuality": 90, "ProcessThreads": 1,
+            ] as JSONObject,
+        ]
+    }
+
     func sessionDto(_ s: SessionInfoSnapshot?, auth: AuthInfo?, snap: LibrarySnapshot) -> JSONObject {
         var d: JSONObject = [
             "PlayState": ["CanSeek": false, "IsPaused": s?.isPaused ?? false, "IsMuted": false,
